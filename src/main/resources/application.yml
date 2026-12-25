@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: stockflow
+  datasource:
+    url: "${DB_URL:jdbc:postgresql://localhost:5432/stockflow}"
+    username: "${DB_USERNAME:stockflow}"
+    password: "${DB_PASSWORD:stockflow}"
+  jpa:
+    hibernate:
+      ddl-auto: "${JPA_DDL_AUTO:update}"
+    open-in-view: false
+  data:
+    redis:
+      host: "${REDIS_HOST:localhost}"
+      port: "${REDIS_PORT:6379}"
+  cache:
+    type: redis
+server:
+  port: "${PORT:8080}"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+stockflow:
+  jwt:
+    secret: "${JWT_SECRET:dev-only-change-me-stockflow-secret-key-32chars-minimum}"
+    expiration-ms: "${JWT_EXPIRATION_MS:86400000}"
+  cache:
+    redis: true
+    ttl-minutes: 10
+  rate-limit:
+    enabled: "${RATE_LIMIT_ENABLED:true}"
+    requests-per-minute: 120
+  seed:
+    enabled: "${SEED_ENABLED:false}"
+    admin-email: "${SEED_ADMIN_EMAIL:admin@stockflow.dev}"
+    admin-password: "${SEED_ADMIN_PASSWORD:Admin@123}"
+    customer-password: "${SEED_CUSTOMER_PASSWORD:Customer@123}"
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+logging:
+  level:
+    com.stockflow: INFO
