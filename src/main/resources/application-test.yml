@@ -1,0 +1,16 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  cache:
+    type: simple
+stockflow:
+  cache:
+    redis: false
+  rate-limit:
+    enabled: false
+  seed:
+    enabled: false
+  jwt:
+    secret: "test-only-stockflow-secret-key-32chars-minimum-xx"
+    expiration-ms: 3600000
