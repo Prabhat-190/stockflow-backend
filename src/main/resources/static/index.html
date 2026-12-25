@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StockFlow</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fb;color:#17203a}
+header{background:#17203a;color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+main{max-width:1100px;margin:auto;padding:20px}.card{background:#fff;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+input,select,button{padding:9px 12px;border-radius:8px;border:1px solid #ccd;font-size:14px}
+button{background:#3157d5;color:#fff;border:0;cursor:pointer}button.ghost{background:#e8ecf7;color:#17203a}button.danger{background:#c0392b}
+.price{font-weight:700;font-size:18px}.muted{color:#667}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.badge{background:#e8ecf7;border-radius:20px;padding:2px 10px;font-size:12px}#msg{white-space:pre-wrap}
+</style></head><body>
+<header><div><b style="font-size:22px">StockFlow</b> <span class="muted" style="color:#aab">Order &amp; Inventory</span></div>
+<div id="who" class="row"></div></header>
+<main>
+<div class="card" id="authCard"><h3>Login / Register</h3><div class="row">
+<input id="name" placeholder="Name (register only)"><input id="email" placeholder="Email" value="customer1@stockflow.dev">
+<input id="password" type="password" placeholder="Password" value="Customer@123">
+<button onclick="login()">Login</button><button class="ghost" onclick="register()">Register</button>
+<span class="muted">Demo admin: admin@stockflow.dev / Admin@123</span></div></div>
+
+<div class="card"><h3>Products</h3><div class="row">
+<input id="search" placeholder="Search name"><input id="category" placeholder="Category">
+<button onclick="loadProducts()">Search</button></div><div class="grid" id="products" style="margin-top:14px"></div></div>
+
+<div class="card"><h3>Cart</h3><div id="cart" class="muted">Cart is empty</div>
+<div class="row" style="margin-top:10px"><button onclick="placeOrder()">Place Order</button></div></div>
+
+<div class="card"><h3>My Orders</h3><button class="ghost" onclick="loadOrders()">Refresh</button><div id="orders"></div></div>
+<div class="card" id="adminCard" style="display:none"><h3>Admin Dashboard</h3>
+<button class="ghost" onclick="loadDashboard()">Refresh dashboard</button><pre id="dashboard"></pre>
+<h4>Add product</h4><div class="row"><input id="pName" placeholder="Name"><input id="pCat" placeholder="Category">
+<input id="pPrice" type="number" placeholder="Price"><input id="pStock" type="number" placeholder="Stock">
+<button onclick="addProduct()">Add</button></div>
+<h4>Adjust stock</h4><div class="row"><input id="invId" type="number" placeholder="Product ID">
+<input id="invQty" type="number" placeholder="Quantity to add"><button onclick="adjustStock()">Adjust</button></div></div>
+<div class="card"><b>Status</b><div id="msg" class="muted">Ready</div></div>
+</main><script>
+let token=localStorage.getItem('sf_token')||'', role=localStorage.getItem('sf_role')||'', cart={};
+const $=id=>document.getElementById(id);
+function msg(m){$('msg').textContent=typeof m==='string'?m:JSON.stringify(m,null,2)}
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});
+ const t=await r.text(); let d; try{d=JSON.parse(t)}catch{d=t}
+ if(!r.ok) throw new Error(r.status+': '+(d.message||t)); return d;}
+function setAuth(d){token=d.token;role=d.role;localStorage.setItem('sf_token',token);localStorage.setItem('sf_role',role);
+ $('who').innerHTML=`<span>${d.name} (${d.role})</span><button class="ghost" onclick="logout()">Logout</button>`;
+ $('adminCard').style.display=role==='ADMIN'?'block':'none'; msg('Logged in as '+d.email);}
+function logout(){token='';role='';localStorage.clear();location.reload()}
+async function login(){try{setAuth(await api('/api/auth/login',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})}));loadOrders()}catch(e){msg(e.message)}}
+async function register(){try{setAuth(await api('/api/auth/register',{method:'POST',body:JSON.stringify({name:$('name').value,email:$('email').value,password:$('password').value})}))}catch(e){msg(e.message)}}
+async function loadProducts(){try{const q=new URLSearchParams({size:30});if($('search').value)q.set('name',$('search').value);
+ if($('category').value)q.set('category',$('category').value);
+ const d=await api('/api/products?'+q);
+ $('products').innerHTML=d.content.map(p=>`<div class="card" style="margin:0"><b>${p.name}</b><div class="muted">#${p.id} · ${p.category}</div>
+ <div class="price">₹${p.price}</div><div class="muted">Stock: ${p.availableStock}</div>
+ <button ${p.availableStock<1?'disabled':''} onclick="addCart(${p.id},'${p.name.replaceAll("'","")}')">Add to cart</button></div>`).join('')||'No products';
+ }catch(e){msg(e.message)}}
+function addCart(id,name){cart[id]=cart[id]||{name,qty:0};cart[id].qty++;renderCart()}
+function renderCart(){const e=Object.entries(cart);$('cart').innerHTML=e.length?e.map(([id,i])=>`${i.name} × ${i.qty}`).join('<br>'):'Cart is empty'}
+async function placeOrder(){try{const items=Object.entries(cart).map(([id,i])=>({productId:+id,quantity:i.qty}));
+ const o=await api('/api/orders',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({items})});
+ cart={};renderCart();msg('Order placed: #'+o.id+' total ₹'+o.totalAmount+' status '+o.orderStatus);loadOrders();loadProducts();
+ }catch(e){msg(e.message)}}
+async function loadOrders(){if(!token)return;try{const d=await api('/api/orders/my-orders?size=20');
+ $('orders').innerHTML=d.content.map(o=>`<div class="card" style="margin:8px 0"><b>Order #${o.id}</b>
+ <span class="badge">${o.orderStatus}</span> ₹${o.totalAmount}<div class="muted">${o.items.map(i=>i.productName+' × '+i.quantity).join(', ')}</div>
+ ${o.orderStatus==='PENDING'?`<div class="row"><button onclick="pay(${o.id},true)">Pay (mock success)</button>
+ <button class="ghost" onclick="pay(${o.id},false)">Pay (mock fail)</button>
+ <button class="danger" onclick="cancelOrder(${o.id})">Cancel</button></div>`:''}</div>`).join('')||'<p class="muted">No orders yet</p>';
+ }catch(e){msg(e.message)}}
+async function pay(id,ok){try{const p=await api('/api/payments',{method:'POST',body:JSON.stringify({orderId:id,simulateSuccess:ok})});
+ msg('Payment '+p.paymentStatus+' txn '+p.transactionReference);loadOrders();loadProducts()}catch(e){msg(e.message)}}
+async function cancelOrder(id){try{await api('/api/orders/'+id+'/cancel',{method:'POST'});msg('Order '+id+' cancelled');loadOrders();loadProducts()}catch(e){msg(e.message)}}
+async function loadDashboard(){try{$('dashboard').textContent=JSON.stringify(await api('/api/admin/dashboard'),null,2)}catch(e){msg(e.message)}}
+async function addProduct(){try{await api('/api/products',{method:'POST',body:JSON.stringify({name:$('pName').value,category:$('pCat').value,price:+$('pPrice').value,initialStock:+$('pStock').value,description:''})});msg('Product added');loadProducts()}catch(e){msg(e.message)}}
+async function adjustStock(){try{msg(await api('/api/inventory/'+$('invId').value+'/stock',{method:'PATCH',body:JSON.stringify({quantityToAdd:+$('invQty').value})}));loadProducts()}catch(e){msg(e.message)}}
+if(token){$('who').innerHTML=`<span>Logged in (${role})</span><button class="ghost" onclick="logout()">Logout</button>`;
+ $('adminCard').style.display=role==='ADMIN'?'block':'none';loadOrders()}
+loadProducts();
+</script></body></html>
